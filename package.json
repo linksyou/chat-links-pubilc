@@ -1,0 +1,29 @@
+{
+  "name": "chat-link",
+  "private": true,
+  "version": "0.0.0",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "concurrently -n api,web -c blue,green \"npm run dev:api\" \"npm run dev:web\"",
+    "dev:web": "npm run dev --workspace apps/web",
+    "dev:api": "npm run dev --workspace apps/api",
+    "build": "npm run build:api && npm run build:web",
+    "build:web": "npm run build --workspace apps/web",
+    "build:api": "npm run build --workspace apps/api",
+    "test": "npm run test:api && npm run test:web && npm run test:rag-eval",
+    "test:api": "npm test --workspace apps/api",
+    "test:web": "npm test --workspace apps/web",
+    "test:rag-eval": "node scripts/rag-eval.mjs rag-eval.sample.json --validate-only",
+    "verify": "npm run test && npm run build",
+    "rag:eval": "node scripts/rag-eval.mjs",
+    "rag:db-check": "npm run rag:db-check --workspace apps/api",
+    "db:migrate": "npm run db:migrate --workspace apps/api",
+    "db:generate": "npm run db:generate --workspace apps/api"
+  },
+  "devDependencies": {
+    "concurrently": "^9.2.4"
+  }
+}

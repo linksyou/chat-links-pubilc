@@ -1,0 +1,4 @@
+CREATE TYPE "MessageStatus" AS ENUM ('IDLE', 'STREAMING', 'STOPPED', 'ERROR');
+
+ALTER TABLE "Message" ADD COLUMN "reasoningContent" TEXT NOT NULL DEFAULT '';
+ALTER TABLE "Message" ADD COLUMN "status" "MessageStatus" NOT NULL DEFAULT 'IDLE';

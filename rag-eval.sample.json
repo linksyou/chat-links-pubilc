@@ -1,0 +1,23 @@
+{
+  "description": "格式示例：请复制此文件并替换问题与真实文档 ID。此文件不代表项目效果或提升数据。",
+  "cases": [
+    {
+      "id": "exact-fact-format-example",
+      "question": "替换为包含文档独特术语或数字的事实问题",
+      "expectedDocumentIds": ["replace-with-real-document-id"],
+      "unanswerable": false
+    },
+    {
+      "id": "semantic-paraphrase-format-example",
+      "question": "替换为含义相同但不照抄原文关键词的问题",
+      "expectedDocumentIds": ["replace-with-real-document-id"],
+      "unanswerable": false
+    },
+    {
+      "id": "unanswerable-format-example",
+      "question": "替换为一个确认不在知识库中的真实问题",
+      "expectedDocumentIds": [],
+      "unanswerable": true
+    }
+  ]
+}

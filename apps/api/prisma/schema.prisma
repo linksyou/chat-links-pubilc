@@ -1,0 +1,274 @@
+// Prisma schema for the API database.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  passwordHash String
+  name         String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  refreshTokens      RefreshToken[]
+  chatSessions       ChatSession[]
+  messages           Message[]
+  attachments        Attachment[]
+  knowledgeDocuments KnowledgeDocument[]
+  agentRuns          AgentRun[]
+}
+
+model RefreshToken {
+  id        String    @id @default(cuid())
+  userId    String
+  tokenHash String    @unique
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+model ChatSession {
+  id              String    @id @default(cuid())
+  userId          String
+  title           String    @default("New Chat")
+  customTitle     String?
+  preview         String    @default("")
+  activeMessageId String?
+  deletedAt       DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  user          User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  activeMessage Message?   @relation("ActiveMessage", fields: [activeMessageId], references: [id], onDelete: SetNull)
+  messages      Message[]  @relation("ChatSessionMessages")
+  agentRuns     AgentRun[]
+
+  @@index([userId])
+  @@index([activeMessageId])
+  @@index([deletedAt])
+}
+
+model Message {
+  id               String        @id @default(cuid())
+  userId           String
+  chatSessionId    String
+  parentId         String?
+  role             MessageRole
+  content          String        @default("") @db.Text
+  reasoningContent String        @default("") @db.Text
+  status           MessageStatus @default(IDLE)
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+
+  user               User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  chatSession        ChatSession         @relation("ChatSessionMessages", fields: [chatSessionId], references: [id], onDelete: Cascade)
+  parent             Message?            @relation("MessageBranches", fields: [parentId], references: [id], onDelete: SetNull)
+  children           Message[]           @relation("MessageBranches")
+  activeForSessions  ChatSession[]       @relation("ActiveMessage")
+  attachments        MessageAttachment[]
+  agentUserRuns      AgentRun[]          @relation("AgentRunUserMessage")
+  agentAssistantRuns AgentRun[]          @relation("AgentRunAssistantMessage")
+
+  @@index([userId])
+  @@index([chatSessionId])
+  @@index([parentId])
+  @@index([chatSessionId, parentId])
+}
+
+model Attachment {
+  id           String   @id @default(cuid())
+  userId       String
+  storageKey   String   @unique
+  originalName String
+  mimeType     String
+  byteSize     Int
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  user     User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  messages MessageAttachment[]
+
+  @@index([userId])
+}
+
+model MessageAttachment {
+  messageId    String
+  attachmentId String
+  sortOrder    Int      @default(0)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  message    Message    @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  attachment Attachment @relation(fields: [attachmentId], references: [id], onDelete: Cascade)
+
+  @@id([messageId, attachmentId])
+  @@index([attachmentId])
+}
+
+model KnowledgeDocument {
+  id               String   @id @default(cuid())
+  userId           String
+  title            String
+  currentVersionId String?  @unique
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  user           User                       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  versions       KnowledgeDocumentVersion[] @relation("DocumentVersions")
+  currentVersion KnowledgeDocumentVersion?  @relation("CurrentDocumentVersion", fields: [currentVersionId], references: [id], onDelete: SetNull)
+
+  @@index([userId, updatedAt])
+}
+
+model KnowledgeDocumentVersion {
+  id                  String                         @id @default(cuid())
+  documentId          String
+  versionNumber       Int
+  originalName        String
+  mimeType            String
+  byteSize            Int
+  storageKey          String                         @unique
+  contentHash         String                         @db.VarChar(64)
+  status              KnowledgeDocumentVersionStatus @default(PENDING)
+  errorMessage        String?                        @db.Text
+  parserVersion       String
+  chunkerVersion      String
+  embeddingModel      String
+  embeddingDimensions Int
+  pageCount           Int                            @default(0)
+  createdAt           DateTime                       @default(now())
+  updatedAt           DateTime                       @updatedAt
+
+  document           KnowledgeDocument  @relation("DocumentVersions", fields: [documentId], references: [id], onDelete: Cascade)
+  currentForDocument KnowledgeDocument? @relation("CurrentDocumentVersion")
+  chunks             KnowledgeChunk[]
+
+  @@unique([documentId, versionNumber])
+  @@index([documentId, status])
+  @@index([documentId, contentHash])
+}
+
+model KnowledgeChunk {
+  id                String                       @id @default(cuid())
+  documentVersionId String
+  content           String                       @db.Text
+  chunkIndex        Int
+  charCount         Int
+  pageStart         Int?
+  pageEnd           Int?
+  sectionTitle      String?
+  keywordText       String                       @db.Text
+  metadata          Json
+  embedding         Unsupported("vector(1024)")?
+  searchVector      Unsupported("tsvector")?     @default(dbgenerated())
+  createdAt         DateTime                     @default(now())
+  updatedAt         DateTime                     @updatedAt
+
+  documentVersion KnowledgeDocumentVersion @relation(fields: [documentVersionId], references: [id], onDelete: Cascade)
+
+  @@unique([documentVersionId, chunkIndex])
+  @@index([documentVersionId])
+  @@index([documentVersionId, pageStart])
+}
+
+model AgentRun {
+  id                 String         @id @default(cuid())
+  userId             String
+  chatSessionId      String
+  userMessageId      String
+  assistantMessageId String
+  mode               AgentRunMode   @default(KNOWLEDGE)
+  status             AgentRunStatus @default(RUNNING)
+  startedAt          DateTime       @default(now())
+  completedAt        DateTime?
+  errorMessage       String?        @db.Text
+  createdAt          DateTime       @default(now())
+  updatedAt          DateTime       @updatedAt
+
+  user             User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  chatSession      ChatSession @relation(fields: [chatSessionId], references: [id], onDelete: Cascade)
+  userMessage      Message     @relation("AgentRunUserMessage", fields: [userMessageId], references: [id], onDelete: Cascade)
+  assistantMessage Message     @relation("AgentRunAssistantMessage", fields: [assistantMessageId], references: [id], onDelete: Cascade)
+  steps            AgentStep[]
+
+  @@index([userId])
+  @@index([chatSessionId])
+  @@index([assistantMessageId])
+}
+
+model AgentStep {
+  id        String          @id @default(cuid())
+  runId     String
+  stepIndex Int
+  type      AgentStepType
+  toolName  String?
+  input     Json?
+  output    Json?
+  status    AgentStepStatus @default(RUNNING)
+  latencyMs Int?
+  createdAt DateTime        @default(now())
+  updatedAt DateTime        @updatedAt
+
+  run AgentRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+
+  @@unique([runId, stepIndex])
+  @@index([runId])
+}
+
+enum MessageRole {
+  USER
+  ASSISTANT
+  SYSTEM
+  TOOL
+}
+
+enum MessageStatus {
+  IDLE
+  STREAMING
+  STOPPED
+  ERROR
+}
+
+enum KnowledgeDocumentVersionStatus {
+  PENDING
+  PROCESSING
+  READY
+  ERROR
+}
+
+enum AgentRunMode {
+  KNOWLEDGE
+}
+
+enum AgentRunStatus {
+  RUNNING
+  COMPLETED
+  ERROR
+  STOPPED
+}
+
+enum AgentStepType {
+  THOUGHT
+  TOOL_CALL
+  TOOL_RESULT
+  FINAL
+}
+
+enum AgentStepStatus {
+  RUNNING
+  COMPLETED
+  ERROR
+}
